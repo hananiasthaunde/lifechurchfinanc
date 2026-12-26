@@ -21,3 +21,17 @@ includes/config cloud.php
 .idea/
 .project
 .settings
+
+# Worker, credenciais locais e cópias de bases de dados
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+*.pem
+*.sqlite*
+*.db
+*.sql
+!migrations/*.sql
+/public/build/
+/test-results/
+/dist/

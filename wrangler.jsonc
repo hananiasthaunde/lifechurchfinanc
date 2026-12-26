@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lifechurchfinanc",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "build": {
+    "command": "npm run build"
+  },
+  "assets": {
+    "directory": "./public"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "lifechurchfinanc-db",
+      "database_id": "9bc83e80-54fb-4cea-b6f1-69ee212a5a6b",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
