@@ -24,3 +24,4 @@ await build({
   bundle: true,
   minify: true,
 });
+import "./pdf-assets.ts";

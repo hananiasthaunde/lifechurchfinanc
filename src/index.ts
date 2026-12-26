@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { download } from "./pdf";
 import { HTTPException } from "hono/http-exception";
 import { bodyLimit } from "hono/body-limit";
 import { authenticate, login, logout } from "./auth";
@@ -77,6 +78,7 @@ app.use("*", async (c, next) => {
       "actividade",
       "relatorios",
       "relatorios.csv",
+      "pdf",
     ].includes(part)
   )
     return c.notFound();
@@ -84,6 +86,7 @@ app.use("*", async (c, next) => {
 });
 app.post("/logout", logout);
 app.get("/dashboard", dashboard);
+app.get("/pdf/:kind", download);
 app.get("/relatorios", report);
 app.get("/relatorios.csv", report);
 app.get("/actividade", activity);

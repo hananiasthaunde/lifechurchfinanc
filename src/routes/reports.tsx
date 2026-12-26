@@ -302,6 +302,9 @@ export async function report(c: Ctx) {
         <div class="heading">
           <h1>Movimentos</h1>
           <div class="actions">
+            <a href={"/pdf/relatorio" + new URL(c.req.url).search}>
+              Exportar PDF
+            </a>
             <a href={"/relatorios.csv" + new URL(c.req.url).search}>
               Exportar CSV
             </a>
@@ -356,6 +359,13 @@ export async function attendance(c: Ctx) {
   requireAccess(c, "presencas", write);
   const db = c.env.DB,
     u = c.var.user;
+  const cells = write
+    ? []
+    : await rows(
+        db,
+        "SELECT id,nome FROM celulas WHERE church_id=? ORDER BY nome",
+        u.church_id,
+      );
   const reports = await rows(
     db,
     "SELECT id,theme,service_date FROM service_reports WHERE church_id=? ORDER BY service_date DESC",
@@ -400,6 +410,28 @@ export async function attendance(c: Ctx) {
       "presencas",
       "Presenças",
       <section class="panel">
+        {cells.length > 0 && (
+          <form class="filters" action="/pdf/celula">
+            <label>
+              Célula
+              <select name="id">
+                {cells.map((x) => (
+                  <option value={x.id!}>{x.nome}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Mês
+              <input
+                type="month"
+                name="mes"
+                required
+                value={today().slice(0, 7)}
+              />
+            </label>
+            <button>Baixar PDF mensal</button>
+          </form>
+        )}
         {id ? (
           <>
             <form class="filters">

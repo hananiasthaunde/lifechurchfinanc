@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { PDFDocument } from "pdf-lib";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { hashSync } from "bcryptjs";
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
@@ -64,7 +66,9 @@ try {
     secret = await proof(email, crypto.randomUUID());
   const hash = await verifier(secret, salt);
   await db.batch([
-    db.prepare("INSERT INTO churches(id,name) VALUES ('a','A'),('b','B')"),
+    db.prepare(
+      "INSERT INTO churches(id,name) VALUES ('a','Life Church Tete'),('b','B')",
+    ),
     db
       .prepare(
         "INSERT INTO users(id,church_id,name,email,password_hash,role,is_approved) VALUES('u','a','Teste',?,?,'admin',1)",
@@ -179,19 +183,121 @@ try {
     horario: "10:00",
     dia_encontro: "Sábado",
   });
+  await db
+    .prepare("UPDATE members SET celula_id=?,name='Membro de teste' WHERE id=?")
+    .bind(cell, member)
+    .run();
+  await db
+    .prepare(
+      "INSERT INTO registo_atividades(church_id,celula_id,action,entity,data_registo,participacoes_json,visitantes_json,eventos_json) VALUES ('a',?,'teste','celula','2026-01-03',?,?,?)",
+    )
+    .bind(
+      cell,
+      JSON.stringify([
+        { member_id: member, presente: true, discipulado: true },
+      ]),
+      JSON.stringify([{ nome: "Visitante fictício" }]),
+      JSON.stringify({ ceia: "2026-01-03" }),
+    )
+    .run();
+  await db
+    .prepare(
+      "INSERT INTO celula_relatorios(id,church_id,celula_id,lider_id,mes_referencia,participacoes_membros_json) VALUES ('teste','a',?,'u','2026-01',?)",
+    )
+    .bind(
+      cell,
+      JSON.stringify([
+        { membro_id: member, presenca_datas: { "2026-01-10": "sim" } },
+      ]),
+    )
+    .run();
+  mkdirSync("output/pdf", { recursive: true });
+  for (const [path, file, expected] of [
+    ["culto?id=" + id, "culto", "14,00 MZN"],
+    ["despesa?id=" + out, "despesa", "5,05 MZN"],
+    ["celula?id=" + cell + "&mes=2026-01", "celula", "Visitante fictício"],
+    ["relatorio?de=2026-01-01&ate=2026-01-02", "relatorio", "8,95 MZN"],
+    ["relatorio?categoria=" + expense, "filtro", "-5,05 MZN"],
+  ]) {
+    const res = await request("/pdf/" + path);
+    assert.equal(res.headers.get("content-type"), "application/pdf");
+    assert.match(
+      res.headers.get("content-disposition")!,
+      /^attachment; filename=".+\.pdf"$/,
+    );
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const doc = await PDFDocument.load(bytes);
+    assert.equal(doc.getPageCount(), 1);
+    assert.equal(doc.getPage(0).getWidth(), file === "celula" ? 842 : 595);
+    assert.ok(bytes.toString("latin1").includes(expected), file);
+    if (file === "celula") assert.match(bytes.toString("latin1"), /\(03, 10\)/);
+    if (file === "filtro")
+      assert.ok(!bytes.toString("latin1").includes("=Exemplo"));
+    writeFileSync("output/pdf/" + file + ".pdf", bytes);
+  }
+  for (const page of [
+    "entradas",
+    "despesas",
+    "celulas",
+    "relatorios",
+    "presencas",
+  ])
+    assert.match(await get("/" + page), /\/pdf\//);
+  await request("/pdf/celula?id=" + cell + "&mes=2026-13", undefined, 400);
+  await request("/pdf/relatorio?categoria=foreign", undefined, 400);
+  await request("/pdf/culto?id=foreign", undefined, 404);
+  await db
+    .prepare("UPDATE tithes SET amount_cents=amount_cents+1 WHERE report_id=?")
+    .bind(id)
+    .run();
+  await request("/pdf/culto?id=" + id, undefined, 400);
+  await db
+    .prepare("UPDATE tithes SET amount_cents=amount_cents-1 WHERE report_id=?")
+    .bind(id)
+    .run();
+  // Um culto extenso deve continuar noutra folha sem perder o último nome.
+  const long = {
+    ...entry,
+    offering: "10.90",
+    special_offering: "2.10",
+    item: Array.from({ length: 100 }, (_, i) => "Nome fictício " + (i + 1)),
+    price: Array(100).fill("0,01"),
+  };
+  await request("/entradas/" + id, long);
+  const many = Buffer.from(
+    await (await request("/pdf/culto?id=" + id)).arrayBuffer(),
+  );
+  assert.ok((await PDFDocument.load(many)).getPageCount() > 1);
+  assert.match(many.toString("latin1"), /Nome fictício 100/);
+  await request("/entradas/" + id, { ...entry, offering: "11.09" });
+  assert.equal(await balance(), 895);
+  await db
+    .prepare("DELETE FROM registo_atividades WHERE celula_id=?")
+    .bind(cell)
+    .run();
+  await db
+    .prepare("DELETE FROM celula_relatorios WHERE celula_id=?")
+    .bind(cell)
+    .run();
+  await db.prepare("UPDATE members SET celula_id=NULL").run();
   await remove("celulas", cell);
   await remove("orcamento", budget);
   for (const role of ["pastor", "tesoureiro", "membro", "admin"]) {
     await db.prepare("UPDATE users SET role=?").bind(role).run();
     if (role === "pastor") {
+      await request("/pdf/culto?id=" + id);
       await request("/entradas", entry, 403);
       await get("/membros/novo");
     }
     if (role === "tesoureiro") {
+      await request("/pdf/celula?id=" + cell, undefined, 403);
+      await request("/pdf/despesa?id=" + out);
       await request("/membros", undefined, 403);
       await get("/despesas/novo");
     }
     if (role === "membro") {
+      for (const k of ["culto", "despesa", "celula", "relatorio"])
+        await request("/pdf/" + k, undefined, 403);
       await request("/relatorios.csv", undefined, 403);
       assert.doesNotMatch(await get("/dashboard"), /MZN/);
     }

@@ -1,5 +1,6 @@
 import {
   modules,
+  today,
   allowed,
   requireAccess,
   integer,
@@ -219,6 +220,7 @@ export async function list(c: Ctx) {
                     {headers.map((h) => (
                       <th>{h}</th>
                     ))}
+                    {(finance || key === "celulas") && <th>Documento</th>}
                     {write && <th>Acções</th>}
                   </tr>
                 </thead>
@@ -228,6 +230,35 @@ export async function list(c: Ctx) {
                       {cells(r).map((v, i) => (
                         <td data-label={headers[i]}>{v}</td>
                       ))}
+                      {finance && (
+                        <td data-label="Documento">
+                          <a
+                            href={
+                              "/pdf/" +
+                              (expense ? "despesa" : "culto") +
+                              "?id=" +
+                              encodeURIComponent(String(r.id))
+                            }
+                          >
+                            Exportar PDF
+                          </a>
+                        </td>
+                      )}
+                      {key === "celulas" && (
+                        <td data-label="Documento">
+                          <form action="/pdf/celula">
+                            <input type="hidden" name="id" value={r.id!} />
+                            <input
+                              type="month"
+                              name="mes"
+                              aria-label="Mês"
+                              required
+                              value={today().slice(0, 7)}
+                            />
+                            <button class="plain">Baixar PDF</button>
+                          </form>
+                        </td>
+                      )}
                       {write && (
                         <td data-label="Acções">
                           <div class="actions">

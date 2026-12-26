@@ -35,3 +35,7 @@ node_modules/
 /public/build/
 /test-results/
 /dist/
+
+!mcp/migrations/*.sql
+/output/pdf/
+/src/pdf/assets.ts

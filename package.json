@@ -11,25 +11,31 @@
     "check": "tsc --noEmit && tsc -p tsconfig.tools.json --noEmit",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "db:seed": "node scripts/seed.ts",
-    "dry-run": "wrangler deploy --dry-run",
-    "test": "node tests/integration.ts",
+    "dry-run": "wrangler deploy --dry-run && wrangler deploy --dry-run --config wrangler.mcp.jsonc",
+    "test": "node tests/integration.ts && node tests/mcp.ts",
     "db:check": "node scripts/schema.ts",
-    "test:browser": "node tests/browser.ts"
+    "test:browser": "node tests/browser.ts",
+    "precheck": "node scripts/pdf-assets.ts",
+    "pretest": "node scripts/pdf-assets.ts"
   },
   "dependencies": {
     "@fontsource-variable/roboto": "^6.0.0",
     "@fontsource/pacifico": "^6.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "bcryptjs": "^3.0.3",
     "hono": "^5.0.6",
-    "remixicon": "^4.9.1"
+    "remixicon": "^4.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
     "@types/node": "^24.19.5",
     "esbuild": "^0.28.2",
     "miniflare": "^5.20261217.1",
+    "pdf-lib": "^1.17.1",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
     "typescript": "5.9",
     "wrangler": "^4.177.0"
   }
