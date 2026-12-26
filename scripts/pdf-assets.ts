@@ -6,6 +6,8 @@ const widths = [
   StandardFonts.Helvetica,
   StandardFonts.HelveticaBold,
   StandardFonts.TimesRomanBold,
+  StandardFonts.TimesRoman,
+  StandardFonts.TimesRomanBoldItalic,
 ].map((name) => {
   const f = doc.embedStandardFont(name);
   return Array.from({ length: 256 }, (_, i) =>

@@ -2,7 +2,7 @@ import { assets } from "./assets";
 import { invalid } from "../db";
 
 // PDF 1.4. Each code unit is a single byte, including JPEG bytes and xref offsets.
-const clean = (s: unknown) =>
+export const clean = (s: unknown) =>
   String(s ?? "")
     .normalize()
     .replace(/[−–—]/g, "-")
@@ -13,6 +13,7 @@ const clean = (s: unknown) =>
 const esc = (s: string) => s.replace(/[()\\]/g, "\\$&");
 const n = (v: number) => Math.round(v * 100) / 100;
 export class Paper {
+  classic = false;
   pages: string[] = [""];
   y = 34;
   w: number;
@@ -130,7 +131,7 @@ export class Paper {
     fill: string | string[] = bold ? "0.92 0.93 0.94" : "",
     pad = 4,
   ) {
-    const font = Number(bold),
+    const font = this.classic ? (bold ? 2 : 3) : Number(bold),
       unit = this.span / weights.reduce((a, b) => a + b);
     const lines = values.map((v, i) =>
       this.wrap(v, unit * weights[i] - 6, size, font),
@@ -149,7 +150,19 @@ export class Paper {
       part.forEach((l, i) => {
         const w = unit * weights[i];
         const bg = Array.isArray(fill) ? fill[i] : fill;
-        if (bg !== "none")
+        if (this.classic) {
+          this.add(
+            "0 G .55 w " +
+              n(x) +
+              " " +
+              n(this.h - this.y - height) +
+              " m " +
+              n(x + w) +
+              " " +
+              n(this.h - this.y - height) +
+              " l S",
+          );
+        } else if (bg !== "none")
           this.add(
             "0 G .45 w " +
               (bg ? bg + " rg " : "") +
@@ -199,25 +212,28 @@ export class Paper {
         logo +
         "\nendstream",
       "<< /Title (" + esc(this.title) + ") >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic /Encoding /WinAnsiEncoding >>",
     ];
     const kids: string[] = [];
     this.pages.forEach((s, i) => {
       const id = objects.length + 1;
       kids.push(id + " 0 R");
-      s +=
-        "BT 0.34 g /F0 8 Tf " +
-        this.margin +
-        " 20 Td (Life Church   /   " +
-        (i + 1) +
-        " de " +
-        this.pages.length +
-        ") Tj ET\n";
+      if (!this.classic || this.pages.length > 1)
+        s +=
+          "BT 0.34 g /F0 8 Tf " +
+          this.margin +
+          " 20 Td (Life Church   /   " +
+          (i + 1) +
+          " de " +
+          this.pages.length +
+          ") Tj ET\n";
       objects.push(
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
           this.w +
           " " +
           this.h +
-          "] /Resources << /Font << /F0 3 0 R /F1 4 0 R /F2 5 0 R >> /XObject << /Logo 6 0 R >> >> /Contents " +
+          "] /Resources << /Font << /F0 3 0 R /F1 4 0 R /F2 5 0 R /F3 8 0 R /F4 9 0 R >> /XObject << /Logo 6 0 R >> >> /Contents " +
           (id + 1) +
           " 0 R >>",
         "<< /Length " + s.length + " >>\nstream\n" + s + "endstream",

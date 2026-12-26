@@ -212,9 +212,20 @@ try {
     )
     .run();
   mkdirSync("output/pdf", { recursive: true });
+  await request("/entradas/" + id, {
+    ...entry,
+    theme: "Culto de gratidão",
+    offering: "11.09",
+    adults_members: "12",
+    adults_visitors: "3",
+    children_members: "5",
+    children_visitors: "2",
+    adult_saved: "1",
+    item: ["Membro A", "Membro B"],
+  });
   for (const [path, file, expected] of [
-    ["culto?id=" + id, "culto", "14,00 MZN"],
-    ["despesa?id=" + out, "despesa", "5,05 MZN"],
+    ["culto?id=" + id, "culto", "Janeiro"],
+    ["despesa?id=" + out, "despesa", "5,05"],
     ["celula?id=" + cell + "&mes=2026-01", "celula", "Visitante fictício"],
     ["relatorio?de=2026-01-01&ate=2026-01-02", "relatorio", "8,95 MZN"],
     ["relatorio?categoria=" + expense, "filtro", "-5,05 MZN"],
@@ -230,9 +241,21 @@ try {
     assert.equal(doc.getPageCount(), 1);
     assert.equal(doc.getPage(0).getWidth(), file === "celula" ? 842 : 595);
     assert.ok(bytes.toString("latin1").includes(expected), file);
-    if (file === "celula") assert.match(bytes.toString("latin1"), /\(03, 10\)/);
+    const raw = bytes.toString("latin1");
+    if (file === "culto") {
+      assert.match(
+        raw,
+        /\(Total:\) Tj ET[\s\S]*\(14\) Tj ET[\s\S]*\(00\) Tj ET[\s\S]*\(Mt\)/,
+      );
+      assert.doesNotMatch(raw, /\(Grupo\)|\(Contribuição\)/);
+    }
+    if (file === "celula") {
+      for (const day of ["03", "10", "01"])
+        assert.ok(raw.includes("(" + day + ") Tj"));
+      assert.equal(raw.match(/\(X\) Tj/g)?.length, 4);
+    }
     if (file === "filtro")
-      assert.ok(!bytes.toString("latin1").includes("=Exemplo"));
+      assert.ok(!bytes.toString("latin1").includes("Culto de gratidão"));
     writeFileSync("output/pdf/" + file + ".pdf", bytes);
   }
   for (const page of [

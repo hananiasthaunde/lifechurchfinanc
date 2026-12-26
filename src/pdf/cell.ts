@@ -1,7 +1,7 @@
 import { type Actor, type Row, displayDate, date, invalid, sql } from "../db";
 import { found, slug } from "./common";
 import type { Params } from "./finance";
-import { Paper } from "./paper";
+import { Form } from "./form";
 const yes = (v: unknown) => v === true || v === 1 || v === "1";
 type Entry = Record<string, unknown>;
 function array(v: unknown): Entry[] {
@@ -68,7 +68,7 @@ export async function cell(db: D1Database, u: Actor, q: Params) {
     events: Entry[] = [];
   for (const r of logs.results) {
     const day = String(r.data_registo).slice(8);
-    dates.push(day);
+    if (r.entity === "celula") dates.push(day);
     for (const x of array(r.participacoes_json)) {
       const m = lookup(x.member_id);
       if (!m) continue;
@@ -114,142 +114,199 @@ export async function cell(db: D1Database, u: Actor, q: Params) {
   }
   for (const r of att.results) {
     const day = String(r.service_date).slice(8);
-    dates.push(day);
     byId.get(String(r.member_id))?.culto.push(day);
   }
-  const p = new Paper("Registo mensal de participação", true);
-  p.line("Igreja Comunidade de Vida Cristã de Moçambique", 13, 2);
-  p.line(
-    "Registo de Participação Células, Cultos e Outros de " + c.nome,
-    11,
-    1,
+  const p = new Form("Registo mensal de participação", 890, 630);
+  const eventCols = ["ceia", "oracao", "confraternizacao", "servindo"].map(
+    (k) => [
+      ...new Set(
+        events
+          .flatMap((e) => [e[k]].flat())
+          .filter(Boolean)
+          .map((d) => displayDate(String(d))),
+      ),
+    ],
   );
-  p.line(
-    u.church +
-      "    /    Líder    " +
-      c.lider +
-      "    /    Mês    " +
-      month.split("-").reverse().join("/"),
-    9,
-  );
-  const w = [6, 23, 10, 25, 10, 14, 12];
-  function row(v: unknown[], widths = w, bold = false, align = "") {
-    p.row(v, widths, bold, 8, align, bold ? "0.91 0.92 0.93" : "", 2);
+  function box(
+    x: number,
+    y: number,
+    end: number,
+    bottom: number,
+    s: unknown = "",
+    bold = false,
+    size = 12,
+  ) {
+    p.rule(x, y, end);
+    p.rule(x, bottom, end);
+    p.rule(x, y, x, bottom);
+    p.rule(end, y, end, bottom);
+    p.put(
+      s,
+      x + 2,
+      (y + bottom) / 2 + size * 0.32,
+      end - x - 4,
+      size,
+      bold ? 2 : 3,
+      "c",
+    );
   }
-  function head() {
-    row(["Guiões", "CÉLULA", "OUTRAS PARTICIPAÇÕES"], [29, 35, 36], true);
+  function row(
+    xs: number[],
+    y: number,
+    h: number,
+    values: unknown[],
+    bold = false,
+    size = 12,
+  ) {
+    values.forEach((v, i) => box(xs[i], y, xs[i + 1], y + h, v, bold, size));
+  }
+  const groups = ["celula", "culto", "disc", "past"] as const;
+  const days = groups.map((k) =>
+    [...new Set(members.flatMap((m) => m[k]))].sort(),
+  );
+  days[0] = [...new Set([...days[0], ...dates])].sort();
+  const pages = Math.max(
+    1,
+    Math.ceil(members.length / 12),
+    Math.ceil(visitors.length / 5),
+    Math.ceil(candidates.length / 4),
+    ...eventCols.map((a) => Math.ceil(a.length / 4)),
+  );
+  for (let page = 0; page < pages; page++) {
+    if (page) p.next();
+    p.mark(423, 15, 44, 32);
+    p.put(
+      "Igreja Comunidade de Vida Cristã de Moçambique",
+      70,
+      60,
+      750,
+      15,
+      2,
+      "c",
+    );
+    p.put(
+      "Registo de Participação Células, Cultos e Outros de:",
+      76,
+      82,
+      283,
+      12.5,
+    );
+    p.field(c.nome, 359, 82, 556, 12);
+    p.put("Líder:", 557, 82, 34, 12.5);
+    p.field(c.lider, 591, 82, 692, 12);
+    p.put("Mês:", 693, 82, 28, 12.5);
+    p.field(month.split("-").reverse().join("/"), 721, 82, 814, 12);
+    row([72, 574, 844], 96, 20, ["CÉLULA", "OUTRAS PARTICIPAÇÕES"], true, 13);
+    const xs = [72, 130, 166, 338, 443, 574, 662, 751, 844];
     row(
+      xs,
+      116,
+      16,
       [
+        "Guiões",
         "Nº",
-        "Nome completo",
+        "Nome Completo",
         "Presença",
-        "Razões dos ausentes",
-        "Culto",
+        "Razões dos Ausentes",
+        "CULTO",
         "Discipulado",
         "Pastoral",
       ],
-      w,
       true,
     );
-  }
-  head();
-  for (let i = 0; i < Math.max(12, members.length); i++) {
-    if (p.space(35)) head();
-    const m = members[i];
-    row(
-      m
-        ? [
-            i + 1,
-            m.name,
-            unique(m.celula),
-            unique(m.reasons),
-            unique(m.culto.sort()),
-            unique(m.disc),
-            unique(m.past),
-          ]
-        : [i + 1, "", "", "", "", "", ""],
-      w,
-      false,
-      "clcl",
-    );
-  }
-  row(["Datas (dias)", unique(dates.sort())], [29, 71], true);
-  p.space(100);
-  p.y += 10;
-  const pair = [16, 15, 19, 20, 10, 10, 10];
-  row(["Visitantes", "Candidatos a Baptismo e Salvação"], [50, 50], true);
-  row(
-    [
-      "Nome",
-      "Contacto",
-      "Outros dados",
-      "Nome",
-      "Salvação",
-      "Água",
-      "Espírito",
-    ],
-    pair,
-    true,
-  );
-  for (let i = 0; i < Math.max(3, visitors.length, candidates.length); i++) {
-    const v = visitors[i],
-      x = candidates[i];
-    row(
-      [
+    for (let i = 0; i < 13; i++) {
+      const idx = page * 12 + i,
+        m = i < 12 ? members[idx] : undefined,
+        y = 132 + i * 16.15;
+      row(xs.slice(0, 4), y, 16.15, [
+        "",
+        i === 12 ? "Datas" : idx + 1,
+        m?.name,
+      ]);
+      box(443, y, 574, y + 16.15, m ? unique(m.reasons) : "");
+      groups.forEach((k, j) => {
+        const col = [3, 5, 6, 7][j],
+          x = xs[col],
+          end = xs[col + 1],
+          list = days[j];
+        if (list.length > 5) {
+          box(
+            x,
+            y,
+            end,
+            y + 16.15,
+            i === 12 ? unique(list) : m ? unique(m[k]) : "",
+            false,
+            10,
+          );
+        } else {
+          const w = (end - x) / 5;
+          for (let n = 0; n < 5; n++)
+            box(
+              x + w * n,
+              y,
+              x + w * (n + 1),
+              y + 16.15,
+              i === 12 ? list[n] : m?.[k].includes(list[n]) ? "X" : "",
+              false,
+              11,
+            );
+        }
+      });
+    }
+    for (const x of [72, 574, 844]) p.rule(x, 96, x, 342, 2.7);
+    for (const y of [96, 116, 342]) p.rule(72, y, 844, y, 2.7);
+    const left = [72, 188, 286, 420],
+      right = [449, 618, 694, 767, 842];
+    p.put("Visitantes", 72, 369, 348, 13, 2, "c");
+    row(left, 373, 16.5, ["Nome", "Endereço", "Outros dados"], true);
+    for (let i = 0; i < 5; i++) {
+      const v = visitors[page * 5 + i];
+      row(left, 389.5 + i * 16.5, 16.5, [
         v?.nome,
-        v?.contacto,
+        v?.endereco ?? v?.contacto,
         v?.outros,
-        x
-          ? lookup(x.member_id ?? x.membro_id)?.name ||
-            x.nome ||
+      ]);
+    }
+    p.put("Candidatos a Baptismo e Salvação", 449, 367, 393, 13, 2, "c");
+    box(449, 370, 618, 403, "Nome", true);
+    box(618, 370, 694, 403);
+    p.put("Nova", 618, 383, 76, 12, 2, "c");
+    p.put("Salvação", 618, 398, 76, 12, 2, "c");
+    box(694, 370, 842, 386, "Candidatos ao Baptismo", true);
+    row(right.slice(2), 386, 17, ["De Água", "Do Espírito"], true);
+    for (let i = 0; i < 4; i++) {
+      const a = candidates[page * 4 + i];
+      row(right, 403 + i * 16.5, 16.5, [
+        a
+          ? lookup(a.member_id ?? a.membro_id)?.name ||
+            a.nome ||
             "Sem referência"
           : "",
         ...["salvacao", "batismo_agua", "batismo_espirito"].map((k) =>
-          yes(x?.[k]) ? "X" : "",
+          yes(a?.[k]) ? "X" : "",
         ),
-      ],
-      pair,
-      false,
-      "llll",
-    );
+      ]);
+    }
+    p.put("Tornar-se visitante a participante", 72, 497, 348, 13, 2, "c");
+    row(left, 501, 16.5, ["Nome", "Endereço", "Outros dados"], true);
+    for (let i = 0; i < 5; i++) row(left, 517.5 + i * 16.5, 16.5, ["", "", ""]);
+    p.put("Data de Eventos da Célula", 463, 501, 355, 13, 2, "c");
+    const ev = [463, 544, 633, 737, 818];
+    row(ev, 504, 30, ["Ceia", "", "Confraternização", ""], true, 11);
+    p.put("Oração de", 544, 515, 89, 12, 2, "c");
+    p.put("intersecção", 544, 529, 89, 12, 2, "c");
+    p.put("Servindo a", 737, 515, 81, 12, 2, "c");
+    p.put("comunidade", 737, 529, 81, 12, 2, "c");
+    for (let i = 0; i < 4; i++)
+      row(
+        ev,
+        534 + i * 16.5,
+        16.5,
+        eventCols.map((a) => a[page * 4 + i]),
+        false,
+        11,
+      );
   }
-  p.space(70);
-  p.y += 10;
-  row(
-    ["Tornar-se visitante a participante", "Data de eventos da célula"],
-    [50, 50],
-    true,
-  );
-  const ew = [16, 15, 19, 8, 13, 14, 15];
-  row(
-    [
-      "Nome",
-      "Endereço",
-      "Outros dados",
-      "Ceia",
-      "Oração",
-      "Confraternização",
-      "Serviço comunitário",
-    ],
-    ew,
-    true,
-  );
-  row(
-    [
-      "",
-      "",
-      "",
-      ...["ceia", "oracao", "confraternizacao", "servindo"].map((k) =>
-        unique(
-          events
-            .flatMap((e) => [e[k]].flat())
-            .filter(Boolean)
-            .map((d) => displayDate(String(d))),
-        ),
-      ),
-    ],
-    ew,
-  );
-  row(Array(7).fill(""), ew);
   return { p, name: "relatorio_mensal_" + month + "_" + slug(c.nome) + ".pdf" };
 }

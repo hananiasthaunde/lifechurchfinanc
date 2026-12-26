@@ -8,7 +8,7 @@ import {
   sql,
   today,
 } from "../db";
-import { Paper } from "./paper";
+import { Form } from "./form";
 export type Params = Record<string, string | undefined>;
 export function limits(q: Params) {
   const start = date(q.de || "0001-01-01"),
@@ -129,49 +129,38 @@ JOIN categories c ON c.id=m.category_id AND c.church_id=m.church_id WHERE (?='' 
 }
 export async function financial(db: D1Database, u: Actor, q: Params) {
   const r = await reportData(db, u, q),
-    p = new Paper("Relatório Financeiro Semanal"),
-    blue = "0.07 0.29 0.53";
-  p.line(u.church, 17, 1, false, blue);
-  p.line(p.title, 15, 1);
+    p = new Form("Relatório Financeiro Semanal", 688, 890);
+  p.heading(u.church);
+  p.margin = 70;
+  p.y = 160;
+  p.line(p.title, 14, 2);
   p.line(
     (r.de ? fmt(r.de) : "Início") +
       " a " +
       (r.ate ? fmt(r.ate) : "fim dos registos") +
-      "   |   " +
+      "    /    " +
       (r.category || "Todas as categorias") +
-      "   |   Emitido em " +
+      "    /    Emitido em " +
       fmt(today()),
-    10,
+    11,
+    3,
   );
   p.y += 12;
-  const three = [1, 1, 1],
-    cols = [10, 33, 19, 19, 19];
-  p.row(
-    ["Entradas", "Saídas", "Saldo actual da conta"],
-    three,
-    true,
-    10,
-    "",
-    "0.87 0.92 0.98",
-  );
-  p.row(
-    [r.income, r.spent, r.balance_cents].map(money),
-    three,
-    true,
-    12,
-    "",
-    ["0.85 0.96 0.90", "1 0.91 0.90", "0.88 0.94 1"],
-    8,
-  );
+  const cols = [10, 33, 19, 19, 19];
+  for (const [label, amount] of [
+    ["Entradas", r.income],
+    ["Saídas", r.spent],
+    ["Saldo actual da conta", r.balance_cents],
+  ] as const)
+    p.row([label, money(amount)], [60, 40], true, 12, "lr");
   p.y += 16;
   p.line(
     r.category
       ? "Resultado acumulado da categoria"
       : "Saldo inicial   " + money(r.opening!),
     11,
-    1,
+    2,
     true,
-    blue,
   );
   p.row(
     [
@@ -216,9 +205,8 @@ export async function financial(db: D1Database, u: Actor, q: Params) {
     p.line(
       "Semana " + (i + 1) + "   /   " + fmt(w.from) + " - " + fmt(w.to),
       11,
-      1,
+      2,
       true,
-      blue,
     );
     const widths = [15, 20, 39, 10, 16];
     p.row(["Data", "Categoria", "Descrição", "Tipo", "Valor"], widths, true, 9);
@@ -261,7 +249,7 @@ export async function financial(db: D1Database, u: Actor, q: Params) {
     );
   });
   p.y += 12;
-  p.line("Resultado do período   " + money(r.net), 12, 1, true, blue);
-  p.line("Saldo actual da conta   " + money(r.balance_cents), 11, 1, true);
+  p.line("Resultado do período   " + money(r.net), 12, 2, true);
+  p.line("Saldo actual da conta   " + money(r.balance_cents), 11, 2, true);
   return { p, name: "relatorio_financeiro_" + today() + ".pdf" };
 }
