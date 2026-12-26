@@ -77,3 +77,4 @@ As contas em `users` e as fichas em `members` são independentes. O vínculo é 
 O dump MySQL com registos de utilizadores e dados financeiros já estava versionado. Foi retirado do índice desta branch. O original permanece no histórico e em outras branches. Rever a exposição do repositório público, restringir o acesso, avaliar a rotação de credenciais e coordenar qualquer limpeza de histórico com o responsável. Nunca carregar o dump como asset nem como migration.
 
 O PHP original continua disponível para consulta. `public/.assetsignore` exclui PHP, SQL e ficheiros ocultos. Use o build do Wrangler com o directório de assets configurado. Não publique a raiz do repositório nem reutilize o procedimento antigo de cPanel para o Worker.
+<!-- deploy cloudflare-d1 -->
