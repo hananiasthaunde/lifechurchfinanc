@@ -16,8 +16,11 @@ if (login && crypto.subtle) {
           login.querySelector<HTMLInputElement>("[name=email]")!.value,
           input.value,
         );
-      input.value = "";
+      // Só o servidor verifica bcrypt. Não guardar a senha no armazenamento local.
+      input.name = "password";
       login.submit();
+      input.value = "";
+      input.removeAttribute("name");
     } catch {
       status.textContent = "Não foi possível validar a senha neste navegador.";
       button.disabled = false;

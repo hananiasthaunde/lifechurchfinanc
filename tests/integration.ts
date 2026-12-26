@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { hashSync } from "bcryptjs";
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -209,6 +210,40 @@ try {
   await request("/logout", {});
   await request("/dashboard", undefined, 303);
   assert.equal(await value("SELECT count(*) FROM sessions"), 0);
+  const password = " ç " + crypto.randomUUID() + " ";
+  const legacy = hashSync(password, 10).replace(/^\$2b\$/, "$2y$");
+  const derived = await proof(email, password);
+  await db
+    .prepare("UPDATE users SET password_hash=?,is_approved=0 WHERE id='u'")
+    .bind(legacy)
+    .run();
+  const credentials = { email: email.toUpperCase(), password, proof: derived };
+  const attempt = async (input: Data) =>
+    (await request("/login", input)).headers.get("set-cookie");
+  assert.equal(await attempt(credentials), null);
+  await db.prepare("UPDATE users SET is_approved=1 WHERE id='u'").run();
+  assert.equal(
+    await attempt({ ...credentials, password: password.trim() }),
+    null,
+  );
+  assert.equal(await attempt({ email, proof: derived }), null);
+  assert.equal(
+    (await value("SELECT password_hash FROM users WHERE id='u'")) === legacy,
+    true,
+  );
+  const upgraded = await attempt(credentials);
+  assert.ok(upgraded);
+  cookie = upgraded.split(";")[0];
+  await get("/dashboard");
+  assert.equal(
+    await value("SELECT count(*) FROM users WHERE password_hash LIKE 'v1:%'"),
+    1,
+  );
+  await request("/logout", {});
+  const again = await attempt({ email, proof: derived });
+  assert.ok(again);
+  cookie = again.split(";")[0];
+  await request("/logout", {});
   for (let i = 0; i < 8; i++)
     await request("/login", { email, proof: "0".repeat(64) });
   await request("/login", { email, proof: secret }, 429);

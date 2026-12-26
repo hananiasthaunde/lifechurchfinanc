@@ -19,6 +19,7 @@
   "dependencies": {
     "@fontsource-variable/roboto": "^6.0.0",
     "@fontsource/pacifico": "^6.0.0",
+    "bcryptjs": "^3.0.3",
     "hono": "^5.0.6",
     "remixicon": "^4.9.1"
   },
